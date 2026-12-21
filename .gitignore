@@ -1,0 +1,13 @@
+*
+!/.gitignore
+!/.pi/
+!/.pi/skills/
+!/.pi/skills/**
+!/.pi/APPEND_SYSTEM.md
+!/.pi/start-web.cjs
+!/start-ppt.cmd
+**/__pycache__/
+*.xlsx
+*.pptx
+*.jsonl
+.env*
