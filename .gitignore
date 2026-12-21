@@ -1,5 +1,8 @@
 *
 !/.gitignore
+!/README.md
+!/BENCHMARK.md
+!/THIRD_PARTY.md
 !/.pi/
 !/.pi/skills/
 !/.pi/skills/**
