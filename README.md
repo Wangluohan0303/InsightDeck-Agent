@@ -9,7 +9,7 @@
 | `.pi/APPEND_SYSTEM.md` | 项目角色、工作约定和交付要求 |
 | `.pi/skills/consulting-ppt/` | 咨询 PPT 流程、快速路径和 Excel→页面数据映射规范 |
 | `.../scripts/probe.py` | Excel/PPTX 结构、数据异常线索、图表和内嵌工作簿清单 |
-| `.../scripts/qa.py` | 编排数据审计、包验证、桌面渲染；输出短 JSON，详细日志留本地 |
+| `.../scripts/qa.py`、`visual_gate.py` | 编排数据与结构检查、候选稿/原稿渲染；以与当前文件绑定的逐页看图记录完成验收 |
 | `.../scripts/audit_pptx.py` | 独立核对源表、图表缓存、工作簿和页面；扫描过时标记 |
 | `.../scripts/render_qa.ps1` | Windows PowerPoint COM 只读打开、全页渲染及部分文字边界检测 |
 | `.../scripts/test_workflow.py` | 不依赖业务文件或 Office 的合成测试 |
@@ -29,7 +29,7 @@ python -X utf8 -B .pi/skills/consulting-ppt/scripts/qa.py output.pptx --source s
 python -X utf8 -B .pi/skills/consulting-ppt/scripts/test_workflow.py
 ```
 
-先创建 `work/`，但不要预建本次 `--artifacts` 子目录。计划格式、退出码及已知限制见 [workflow.md](.pi/skills/consulting-ppt/workflow.md) 和 [audit.md](.pi/skills/consulting-ppt/audit.md)。探测不能替代统计口径判断。QA 不能替代模板保真/视觉复核，也不会在 PowerPoint 中试改图表数据；要求可编辑时仍须单独验证。
+先创建 `work/`，但不要预建本次 `--artifacts` 子目录。自动检查的退出码 `3` 表示还需打开渲染图，逐页检查并用同目录的 `--review` 完成门槛；要求 WPS 时首轮加 `--require-wps`，不借用 PowerPoint 结果。计划、复核记录格式、退出码及已知限制见 [workflow.md](.pi/skills/consulting-ppt/workflow.md) 和 [audit.md](.pi/skills/consulting-ppt/audit.md)。探测不能替代统计口径判断。QA 不能替代模板保真/视觉复核，也不会在 PowerPoint 中试改图表数据；要求可编辑时仍须单独验证。
 
 ## 泛化与边界
 

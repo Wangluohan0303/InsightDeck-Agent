@@ -7,11 +7,13 @@ import tempfile
 import unittest
 from zipfile import ZipFile
 
+from PIL import Image
 from openpyxl import Workbook
 from pptx import Presentation
 from pptx.chart.data import CategoryChartData
 from pptx.enum.chart import XL_CHART_TYPE
 from pptx.util import Inches
+from visual_gate import STATUSES, digest
 
 ROOT = Path(__file__).parent
 
@@ -93,6 +95,78 @@ class Workflow(unittest.TestCase):
         code, summary = self.invoke('qa.py', 'input.pptx', '--plan', 'missing.json', '--artifacts', 'run', '--no-render')
         self.assertEqual(code, 2)
         self.assertEqual(summary['checks']['validator_exit'], 0)
+
+
+class VisualGate(unittest.TestCase):
+    invoke = Workflow.invoke
+
+    # Provide deterministic test evidence without depending on an Office install.
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        self.run_dir = self.root / 'qa'
+        self.run_dir.mkdir()
+        self.pptx = self.root / 'input.pptx'
+        self.pptx.write_bytes(b'test candidate content')
+        template = self.root / 'template.pptx'
+        template.write_bytes(self.pptx.read_bytes())
+        images = {}
+        for role in ('candidate', 'template'):
+            png = self.run_dir / f'{role}.png'
+            Image.new('RGB', (1600, 900), 'white').save(png)
+            images[role] = [{'page': 1, 'path': png.name, 'sha256': digest(png)}]
+        self.manifest = {'run_id': 'test-run', 'status': 'review_required',
+                         'candidate_sha256': digest(self.pptx),
+                         'template': {'path': str(template), 'sha256': digest(template)},
+                         'renders': {'powerpoint': images}}
+        self.page = {'page': 1, 'template_page': 1, 'whole_page': 'Margins and heading are intact.',
+                     'detail': 'Chart labels and footer do not overlap.',
+                     'comparison': 'Template section and chart alignments are unchanged.', 'issues': []}
+        self.receipt = {'run_id': 'test-run', 'engines': {'powerpoint': [self.page]}}
+
+    def submit(self):
+        (self.run_dir / 'qa-result.json').write_text(json.dumps(self.manifest), encoding='utf-8')
+        (self.root / 'review.json').write_text(json.dumps(self.receipt), encoding='utf-8')
+        return self.invoke('qa.py', 'input.pptx', '--artifacts', 'qa', '--review', 'review.json')
+
+    def test_visual_pending_is_nonzero(self):
+        self.assertEqual(STATUSES['review_required'], 3)
+        self.receipt['engines']['powerpoint'] = []
+        self.assertEqual(self.submit()[0], 2)
+
+    def test_visual_pass_does_not_imply_wps(self):
+        code, result = self.submit()
+        self.assertEqual(code, 0, result)
+        self.assertEqual(result['engines'], {'powerpoint': 'pass', 'wps': 'unverified'})
+        self.manifest['require_wps'] = True
+        self.assertEqual(self.submit()[0], 2)
+        self.manifest['renders']['wps'] = self.manifest['renders']['powerpoint']
+        self.receipt['engines']['wps'] = [self.page]
+        self.assertEqual(self.submit()[1]['engines']['wps'], 'pass')
+
+    def test_inherited_defect_blocks_otherwise_clean_run(self):
+        self.page['detail'] = 'A zero-value label obscures the neighboring bar.'
+        self.page['issues'] = [{'location': 'upper-right chart zero label', 'severity': 'blocking',
+                                'origin': 'inherited', 'description': self.page['detail']}]
+        code, result = self.submit()
+        self.assertEqual(code, 1, result)
+        self.assertEqual(result['visual_status'], 'fail')
+
+    def test_stale_artifacts_are_rejected(self):
+        for artifact in (self.pptx, self.root / 'template.pptx', self.run_dir / 'candidate.png',
+                         self.run_dir / 'template.png'):
+            with self.subTest(artifact=artifact):
+                original = artifact.read_bytes()
+                artifact.write_bytes(original + b'changed')
+                self.assertEqual(self.submit()[0], 2)
+                artifact.write_bytes(original)
+        self.receipt['run_id'] = 'previous-run'
+        self.assertEqual(self.submit()[0], 2)
+
+    def test_template_comparison_cannot_be_omitted(self):
+        self.page.pop('comparison')
+        self.assertEqual(self.submit()[0], 2)
 
 
 if __name__ == '__main__':
